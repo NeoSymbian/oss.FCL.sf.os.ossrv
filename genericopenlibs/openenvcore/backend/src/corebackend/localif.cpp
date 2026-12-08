@@ -10,7 +10,7 @@
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
-* The NeoSymbian Authors (2026): local time from the kernel's UTC offset when there is no time zone server
+* The NeoSymbian Authors (2026): local time from the kernel's UTC offset when there is no time zone server; select, poll, nanosleep and timed reads time out on the 1 ms timer
 * Description:
 *
 */
@@ -1394,7 +1394,7 @@ int CLocalSystemInterface::read (int fid, char* buf, unsigned long len, int& anE
 			{
 			TTimeIntervalMicroSeconds32 timeout(f->TimeoutValue()*1000);
 			theTimer.CreateLocal();
-			theTimer.After(timerStatus, timeout);
+			theTimer.HighRes(timerStatus, timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
 			timerRunning = ETrue;
 			}
 
@@ -1937,7 +1937,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
         if (tvptr) 
             { 
             // select is being used as a better resolution timer 
-            User::After(timeout); 
+            User::AfterHighRes(timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
             anErrno = ETIMEDOUT;
             return 0; 
             } 
@@ -2042,7 +2042,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
         { 
         if (tvptr) 
             { 
-            User::After(timeout); 
+            User::AfterHighRes(timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
             anErrno = ETIMEDOUT;
             return 0; 
             } 
@@ -2203,7 +2203,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
 
     if (timeout) 
         { 
-        timer.After(*reqarray[numReqs+arraycount], timeout); 
+        timer.HighRes(*reqarray[numReqs+arraycount], timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
         // Wait for any request to complete 
         CLocalSystemInterface::WaitForNRequest(reqarray, numReqs+arraycount+1);     
         if( (*reqarray[numReqs+arraycount]).Int() == KRequestPending) 
