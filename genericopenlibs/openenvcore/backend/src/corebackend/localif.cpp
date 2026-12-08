@@ -10,7 +10,7 @@
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
-* The NeoSymbian Authors (2026): local time from the kernel's UTC offset when there is no time zone server; select, poll, nanosleep and timed reads time out on the 1 ms timer
+* The NeoSymbian Authors (2026): local time from the kernel's UTC offset when there is no time zone server; sleeps through select/nanosleep use the 1 ms timer
 * Description:
 *
 */
@@ -1394,7 +1394,7 @@ int CLocalSystemInterface::read (int fid, char* buf, unsigned long len, int& anE
 			{
 			TTimeIntervalMicroSeconds32 timeout(f->TimeoutValue()*1000);
 			theTimer.CreateLocal();
-			theTimer.HighRes(timerStatus, timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
+			theTimer.After(timerStatus, timeout); // NeoSymbian: stays on the tick; HighRes here hung sockets on the phone (WB7e)
 			timerRunning = ETrue;
 			}
 
@@ -2203,7 +2203,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
 
     if (timeout) 
         { 
-        timer.HighRes(*reqarray[numReqs+arraycount], timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
+        timer.After(*reqarray[numReqs+arraycount], timeout); // NeoSymbian: stays on the tick; HighRes here hung sockets on the phone (WB7e)
         // Wait for any request to complete 
         CLocalSystemInterface::WaitForNRequest(reqarray, numReqs+arraycount+1);     
         if( (*reqarray[numReqs+arraycount]).Int() == KRequestPending) 
