@@ -5,12 +5,12 @@
 * under the terms of "Eclipse Public License v1.0"
 * which accompanies this distribution, and is available
 * at the URL "http://www.eclipse.org/legal/epl-v10.html".
-*
+* SPDX-License-Identifier: EPL-2.0 (changed by the NeoSymbian Authors)
 * Initial Contributors:
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
-*
+* The NeoSymbian Authors (2026): abort faults at a null address, so the kernel names its caller
 * Description:
 * FUNCTION
 * <<abort>>---abnormal termination of a program
@@ -67,6 +67,9 @@ EXPORT_C void abort (void) _ATTRIBUTE((noreturn))
 #else
 EXPORT_C void abort (void) _ATTRIBUTE((noreturn))
 	{
+	/* NeoSymbian: a null write (KERN-EXEC 3), not a silent _exit(1): the kernel's exception report gives lr = the
+	   caller. Its first instruction, so lr is still the return address. */
+	*(volatile int*)0 = 0;
     _exit (1);
 	}
 #endif

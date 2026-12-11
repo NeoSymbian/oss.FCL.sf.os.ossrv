@@ -5,12 +5,12 @@
 * under the terms of "Eclipse Public License v1.0"
 * which accompanies this distribution, and is available
 * at the URL "http://www.eclipse.org/legal/epl-v10.html".
-*
+* SPDX-License-Identifier: EPL-2.0 (changed by the NeoSymbian Authors)
 * Initial Contributors:
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
-*
+* The NeoSymbian Authors (2026): local time from the kernel's UTC offset when there is no time zone server; sleeps through select/nanosleep use the 1 ms timer
 * Description:
 *
 */
@@ -98,6 +98,21 @@ TInt CLocalSystemInterface::OnDemandTZServerConnection()
 		iTzServerLock.Wait();
 		if (!iIsRTzConnected) 
 			{
+			// NeoSymbian: RTz::Connect panics (TzServer 1) when the time zone server isn't in the ROM;
+			// answer KErrNotFound instead (timefuncs.cpp then uses the kernel's UTC offset)
+			RFs fs;
+			TEntry tzserver;
+			err = fs.Connect();
+			if (err == KErrNone)
+				{
+				err = fs.Entry(_L("z:\\sys\\bin\\tzserver.exe"), tzserver);
+				fs.Close();
+				}
+			if (err != KErrNone)
+				{
+				iTzServerLock.Signal();
+				return KErrNotFound;
+				}
 			err = iTzServer.Connect();
 			if ( err == KErrNone ) 
 				{
@@ -1379,7 +1394,7 @@ int CLocalSystemInterface::read (int fid, char* buf, unsigned long len, int& anE
 			{
 			TTimeIntervalMicroSeconds32 timeout(f->TimeoutValue()*1000);
 			theTimer.CreateLocal();
-			theTimer.After(timerStatus, timeout);
+			theTimer.After(timerStatus, timeout); // NeoSymbian: stays on the tick; HighRes here hung sockets on the phone (WB7e)
 			timerRunning = ETrue;
 			}
 
@@ -1922,7 +1937,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
         if (tvptr) 
             { 
             // select is being used as a better resolution timer 
-            User::After(timeout); 
+            User::AfterHighRes(timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
             anErrno = ETIMEDOUT;
             return 0; 
             } 
@@ -2027,7 +2042,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
         { 
         if (tvptr) 
             { 
-            User::After(timeout); 
+            User::AfterHighRes(timeout); // NeoSymbian: 1 ms timer, not the 1/64 s tick
             anErrno = ETIMEDOUT;
             return 0; 
             } 
@@ -2188,7 +2203,7 @@ int CLocalSystemInterface::eselect(int maxfd, fd_set *readfds, fd_set *writefds,
 
     if (timeout) 
         { 
-        timer.After(*reqarray[numReqs+arraycount], timeout); 
+        timer.After(*reqarray[numReqs+arraycount], timeout); // NeoSymbian: stays on the tick; HighRes here hung sockets on the phone (WB7e)
         // Wait for any request to complete 
         CLocalSystemInterface::WaitForNRequest(reqarray, numReqs+arraycount+1);     
         if( (*reqarray[numReqs+arraycount]).Int() == KRequestPending) 

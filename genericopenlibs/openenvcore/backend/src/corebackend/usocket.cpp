@@ -5,12 +5,12 @@
 * under the terms of "Eclipse Public License v1.0"
 * which accompanies this distribution, and is available
 * at the URL "http://www.eclipse.org/legal/epl-v10.html".
-*
+* SPDX-License-Identifier: EPL-2.0 (changed by the NeoSymbian Authors)
 * Initial Contributors:
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
-*
+* The NeoSymbian Authors (2026): Bluetooth addresses only with the Bluetooth headers (os.bt); IPv4 names returned at sizeof(sockaddr_in); FIONBIO.
 * Description:
 *
 */
@@ -25,7 +25,16 @@
 #include <sys/stat.h>
 #include <netinet/in.h>		// for htons
 #include <sys/sockio.h>
+// NeoSymbian: without the Bluetooth stack's headers (os.bt) a Bluetooth address is an ordinary one, which the socket
+// server then refuses (it has no Bluetooth protocol)
+#ifdef __has_include
+#if !__has_include(<bt_sock.h>)
+#define NEO_NO_BLUETOOTH
+#endif
+#endif
+#ifndef NEO_NO_BLUETOOTH
 #include <bt_sock.h>     // Symbian BT constantss needed for cooperation with Symbian sockets
+#endif
 #include <arpa/inet.h>   
 #include <es_sock.h>
 #include <in_sock.h>
@@ -124,6 +133,7 @@ void TUSockAddr::Set (const TAny* aBuf, TUint aLen)
 		SetUserLen(aLen);    	
 		return;
 		}	
+#ifndef NEO_NO_BLUETOOTH
 	else if (sp->sa_family == KBTAddrFamily)
 		{
 		// Make a TBTSockAddr from a sockaddr_bt...
@@ -174,6 +184,7 @@ void TUSockAddr::Set (const TAny* aBuf, TUint aLen)
 
 		return;
 		}
+#endif
 	else
 		{
 		// Not AF_INET or KBTAddrFamily:
@@ -233,7 +244,11 @@ EXPORT_C void TUSockAddr::Get(TAny* addr, unsigned long* len)
 		else
 			fromaddr = (from[0]<<24)+(from[1]<<16)+(from[2]<<8)+ from[3];
 		*(TUint32*)sp->sa_data=fromaddr;
-		*len=8;
+		// NeoSymbian: the length of a struct sockaddr_in (POSIX: the address's size), its padding zeroed; it was 8,
+		// shorter than the struct, which callers that check the length (Rust's std) refuse
+		if (*len >= sizeof(struct sockaddr_in))
+			memset((TUint8*)addr + 8, 0, sizeof(struct sockaddr_in) - 8);
+		*len=sizeof(struct sockaddr_in);
 		return;
 		}
 	else if (Family()==AF_INET6)
@@ -249,6 +264,7 @@ EXPORT_C void TUSockAddr::Get(TAny* addr, unsigned long* len)
 		sp->sa_len = ulen;
 		return;
 		}		
+#ifndef NEO_NO_BLUETOOTH
 	else if (Family()==KBTAddrFamily)
 		{
 		sp->sa_family=KBTAddrFamily;
@@ -264,6 +280,7 @@ EXPORT_C void TUSockAddr::Get(TAny* addr, unsigned long* len)
 			}
 		return;
 		}
+#endif
 	else
 		{
 		// Not AF_INET or KBTAddrFamily:
@@ -907,6 +924,15 @@ void CSocketDesc::Ioctl(int aCmd, void* aParam, TRequestStatus& aStatus)
 
 	switch ((unsigned)aCmd)
 		{
+		case FIONBIO:
+			{
+			// NeoSymbian: non-blocking on/off as fcntl(F_SETFL, O_NONBLOCK) does (Rust's std and curl use this ioctl)
+			TUint flags = *param ? (iFcntlFlag | O_NONBLOCK) : (iFcntlFlag & ~O_NONBLOCK);
+			ret = CSockDescBase::Fcntl(flags, F_SETFL);
+			if (ret > 0)
+				ret = KErrNone;		// F_SETFL answers the new flags
+			}
+			break;
 		case FIONREAD:
 		case E32IONREAD:
 		    {
